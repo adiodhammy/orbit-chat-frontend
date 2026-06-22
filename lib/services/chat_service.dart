@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
+import '../config/api_config.dart';
 
 class ChatService {
   static IO.Socket? _socket;
@@ -14,9 +15,9 @@ class ChatService {
     if (_socket != null && _socket!.connected) return;
 
     _currentUserId = userId;
-    print('🔌 Attempting to connect to http://localhost:4000');
+    print('🔌 connect to ${ApiConfig.wsUrl}');
     
-    _socket = IO.io('http://localhost:4000', <String, dynamic>{
+    _socket = IO.io(ApiConfig.wsUrl, <String, dynamic>{
       'transports': ['websocket'],
       'autoConnect': true,
       'reconnection': true,

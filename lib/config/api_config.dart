@@ -1,7 +1,7 @@
 class ApiConfig {
   // --- Production (Render) ---
-  static const String baseUrl = 'https://orbit-chat-backend.onrender.com';
-  static const String wsUrl = 'wss://orbit-chat-backend.onrender.com';
+  static const String baseUrl = 'https://orbit-chat-backend-1.onrender.com';
+  static const String wsUrl = 'wss://orbit-chat-backend-1.onrender.com';
   
   // --- Local Development (uncomment when testing locally) ---
   // static const String baseUrl = 'http://localhost:4000';
