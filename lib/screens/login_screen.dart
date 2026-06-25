@@ -3,7 +3,8 @@ import '../services/auth_service.dart';
 import 'register_screen.dart';
 import 'feed_screen.dart';
 import 'forgot_password_screen.dart';
-import 'onboarding_basic_info.dart';
+import 'onboarding_flow.dart'; // ✅ new import
+import 'main_screen.dart'; // ✅ new import
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -24,7 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _isLoading = true);
 
-    final result = await AuthService().login(
+    final result = await AuthService.login(
       phoneOrEmail: _emailController.text.trim(),
       password: _passwordController.text,
     );
@@ -33,6 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (result['success'] == true) {
       if (mounted) {
+        // ✅ Check if onboarding is completed
         final completed = await AuthService.hasCompletedOnboarding();
         if (completed) {
           Navigator.pushReplacement(
@@ -40,9 +42,10 @@ class _LoginScreenState extends State<LoginScreen> {
             MaterialPageRoute(builder: (_) => const FeedScreen()),
           );
         } else {
+          // ✅ Go to onboarding flow
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (_) => OnboardingBasicInfo()),
+            MaterialPageRoute(builder: (_) => const FeedScreen()),
           );
         }
       }

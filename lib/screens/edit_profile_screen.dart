@@ -89,10 +89,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final user = await AuthService.getUserProfile(userId);
     if (user != null) {
       _user = user;
+      print('Occupation: ${user.occupation}');
+      print('Gender: ${user.gender}');
+      print('CommunicationStyle: ${user.communicationStyle}');
+      print('LoveLanguage: ${user.loveLanguage}');
+      print('PersonalityType: ${user.personalityType}');
       _nameController.text = user.name;
       _bioController.text = user.bio ?? '';
       _interestedIn = user.interestedIn;
-      _occupation = user.occupation;
+      _occupation = _occupations.contains(user.occupation)
+    ? user.occupation
+    : null;
       _education = user.education;
       _drinking = user.drinking;
       _smoking = user.smoking;
@@ -187,8 +194,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         labelText: label,
         border: const OutlineInputBorder(),
       ),
-      value: value,
-      hint: hint != null ? Text(hint) : null,
+      value: (value != null && items.contains(value)) ? value
+      : null,
       items: items.map((item) {
         return DropdownMenuItem(value: item, child: Text(item.toString()));
       }).toList(),

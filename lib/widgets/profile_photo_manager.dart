@@ -35,60 +35,107 @@ class _ProfilePhotoManagerState extends State<ProfilePhotoManager> {
   }
 
   Future<void> _uploadPhoto() async {
-    if (_photos.length >= 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maximum 6 photos allowed.')),
-      );
-      return;
-    }
+  if (_photos.length >= 6) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Maximum 6 photos allowed.')),
+    );
+    return;
+  }
 
-    final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+  try {
+    final pickedFile = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+    );
+
     if (pickedFile == null) return;
 
     setState(() => _isUploading = true);
 
     final token = await AuthService.getToken();
+
     if (token == null) {
       setState(() => _isUploading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please login again')),
+      );
       return;
     }
 
-    final file = File(pickedFile.path);
-    final bytes = await file.readAsBytes();
+    final bytes = await pickedFile.readAsBytes();
 
-    var request = http.MultipartRequest(
+    final request = http.MultipartRequest(
       'POST',
       Uri.parse('${ApiConfig.baseUrl}/upload'),
     );
+
     request.headers['Authorization'] = 'Bearer $token';
+
     request.files.add(
-      http.MultipartFile.fromBytes('photo', bytes, filename: pickedFile.name),
+      http.MultipartFile.fromBytes(
+        'photo',
+        bytes,
+        filename: pickedFile.name,
+      ),
     );
 
-    try {
-      var response = await request.send();
-      if (response.statusCode == 200) {
-        final data = jsonDecode(await response.stream.bytesToString());
+    print('📸 Uploading photo...');
+
+    final streamedResponse = await request.send().timeout(
+      const Duration(seconds: 60),
+    );
+
+    final responseBody =
+        await streamedResponse.stream.bytesToString();
+
+    print('📸 Upload response: $responseBody');
+
+    if (streamedResponse.statusCode == 200) {
+      final data = jsonDecode(responseBody);
+
+      if (data['photo'] != null) {
         setState(() {
           _photos.add(data['photo']);
         });
+
         widget.onPhotosChanged(_photos);
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Photo uploaded!')),
+          const SnackBar(
+            content: Text('Photo uploaded successfully!'),
+          ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Upload failed. Please try again.')),
+          const SnackBar(
+            content: Text('Server did not return photo URL'),
+          ),
         );
       }
-    } catch (e) {
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Network error. Please try again.')),
+        SnackBar(
+          content: Text(
+            'Upload failed (${streamedResponse.statusCode})',
+          ),
+        ),
       );
     }
+  } catch (e) {
+    print('❌ Upload error: $e');
 
-    setState(() => _isUploading = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Upload error: $e'),
+      ),
+    );
+  } finally {
+    if (mounted) {
+      setState(() => _isUploading = false);
+    }
   }
+}
 
   void _removePhoto(int index) {
     setState(() {

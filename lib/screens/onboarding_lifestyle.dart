@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../config/api_config.dart';
+import '../providers/onboarding_provider.dart';
+import '../widgets/onboarding_screen_wrapper.dart';
 import 'onboarding_personality.dart';
 
 class OnboardingLifestyle extends StatefulWidget {
@@ -24,7 +27,7 @@ class _OnboardingLifestyleState extends State<OnboardingLifestyle> {
   final List<String> _exerciseOptions = ['Every day', 'Often', 'Sometimes', 'Rarely', 'Never'];
   final List<String> _petOptions = ['Dog', 'Cat', 'Bird', 'Fish', 'Other', 'No pets'];
 
-  Future<void> _saveAndContinue() async {
+  Future<void> _saveAndNext() async {
     if (_drinking == null || _smoking == null || _exercise == null || _pets == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please answer all questions.')),
@@ -59,10 +62,8 @@ class _OnboardingLifestyleState extends State<OnboardingLifestyle> {
       setState(() => _isLoading = false);
 
       if (response.statusCode == 200) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const OnboardingPersonality()),
-        );
+        // ✅ Move to next step
+        Provider.of<OnboardingProvider>(context, listen: false).next();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Failed to save. Please try again.')),
@@ -104,47 +105,24 @@ class _OnboardingLifestyleState extends State<OnboardingLifestyle> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Lifestyle'),
-        backgroundColor: Theme.of(context).primaryColor,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Tell us about your lifestyle',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 24),
-              _buildQuestion('Do you drink alcohol?', _drinking, _drinkingOptions, (val) => setState(() => _drinking = val)),
-              _buildQuestion('Do you smoke?', _smoking, _smokingOptions, (val) => setState(() => _smoking = val)),
-              _buildQuestion('Do you exercise?', _exercise, _exerciseOptions, (val) => setState(() => _exercise = val)),
-              _buildQuestion('Do you have pets?', _pets, _petOptions, (val) => setState(() => _pets = val)),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _saveAndContinue,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).primaryColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: _isLoading
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text('Continue'),
-                ),
-              ),
-            ],
-          ),
+    return OnboardingScreenWrapper(
+      title: 'Lifestyle',
+      onNext: _saveAndNext,
+      isLoading: _isLoading, // ✅ pass loading state
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Tell us about your lifestyle',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 24),
+            _buildQuestion('Do you drink alcohol?', _drinking, _drinkingOptions, (val) => setState(() => _drinking = val)),
+            _buildQuestion('Do you smoke?', _smoking, _smokingOptions, (val) => setState(() => _smoking = val)),
+            _buildQuestion('Do you exercise?', _exercise, _exerciseOptions, (val) => setState(() => _exercise = val)),
+            _buildQuestion('Do you have pets?', _pets, _petOptions, (val) => setState(() => _pets = val)),
+          ],
         ),
       ),
     );

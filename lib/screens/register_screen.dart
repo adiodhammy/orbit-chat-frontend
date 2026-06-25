@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import 'login_screen.dart';
 import 'feed_screen.dart';
-import 'onboarding_basic_info.dart';
+import 'main_screen.dart';
+import 'onboarding_flow.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -38,7 +39,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _isLoading = true);
 
-    final result = await AuthService().register(
+    final result = await AuthService.register(
       phoneOrEmail: _emailController.text.trim(),
       password: _passwordController.text,
       name: _nameController.text.trim(),
@@ -59,7 +60,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         } else {
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (_) => OnboardingBasicInfo()),
+            MaterialPageRoute(builder: (_) => const OnboardingFlow()),
           );
         }
       }

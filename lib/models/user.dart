@@ -52,6 +52,7 @@ class User {
   final DateTime? resetTokenExpiry;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final bool isPremium;
 
   User({
     required this.id,
@@ -63,6 +64,7 @@ class User {
     this.birthDate,
     this.gender,
     this.isVerified = false,
+    this.isPremium = false,
     // New fields
     this.interestedIn,
     this.occupation,
@@ -108,6 +110,7 @@ class User {
           : null,
       gender: json['gender'],
       isVerified: json['isVerified'] ?? false,
+      isPremium: json['isPremium'] ?? false,
       // New fields
       interestedIn: json['interestedIn'],
       occupation: json['occupation'],

@@ -1,12 +1,13 @@
 import 'dart:convert';
-import 'dart:async'; // For TimeoutException
-import 'dart:io';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../config/api_config.dart';
-import 'feed_screen.dart';
+import '../providers/onboarding_provider.dart';
+import '../widgets/onboarding_screen_wrapper.dart';
 
 class OnboardingPhotos extends StatefulWidget {
   const OnboardingPhotos({super.key});
@@ -20,8 +21,8 @@ class _OnboardingPhotosState extends State<OnboardingPhotos> {
   bool _isUploading = false;
   bool _isSaving = false;
   final ImagePicker _picker = ImagePicker();
-
-  Future<void> _pickImage() async {
+  
+Future<void> _pickImage() async {
   if (_photoUrls.length >= 6) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Maximum 6 photos allowed.')),
@@ -29,34 +30,45 @@ class _OnboardingPhotosState extends State<OnboardingPhotos> {
     return;
   }
 
-  final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+  final pickedFile = await _picker.pickImage(
+    source: ImageSource.gallery,
+  );
+
   if (pickedFile == null) return;
+
+  print('PHOTO PICKED');
 
   setState(() => _isUploading = true);
 
   final token = await AuthService.getToken();
+
   if (token == null) {
     setState(() => _isUploading = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Please log in again')),
-    );
     return;
   }
 
-  final file = File(pickedFile.path);
-  final bytes = await file.readAsBytes();
-
-  var request = http.MultipartRequest(
-    'POST',
-    Uri.parse('${ApiConfig.baseUrl}/upload'),
-  );
-  request.headers['Authorization'] = 'Bearer $token';
-  request.files.add(
-    http.MultipartFile.fromBytes('photo', bytes, filename: pickedFile.name),
-  );
-
   try {
-    // ✅ TIMEOUT ADDED HERE
+    final bytes = await pickedFile.readAsBytes();
+
+    print('BYTES READ: ${bytes.length}');
+
+    var request = http.MultipartRequest(
+      'POST',
+      Uri.parse('${ApiConfig.baseUrl}/upload'),
+    );
+
+    request.headers['Authorization'] = 'Bearer $token';
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'photo',
+        bytes,
+        filename: pickedFile.name,
+      ),
+    );
+
+    print('STARTING UPLOAD');
+
     var streamedResponse = await request.send().timeout(
       const Duration(seconds: 60),
       onTimeout: () {
@@ -64,33 +76,42 @@ class _OnboardingPhotosState extends State<OnboardingPhotos> {
       },
     );
 
+    print('UPLOAD STATUS: ${streamedResponse.statusCode}');
+
     setState(() => _isUploading = false);
 
     if (streamedResponse.statusCode == 200) {
       final response = await http.Response.fromStream(streamedResponse);
+
       final data = jsonDecode(response.body);
+
       final photoUrl = data['photo'];
+
       setState(() {
         _photoUrls.add(photoUrl);
       });
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Photo uploaded!')),
       );
     } else {
       final response = await http.Response.fromStream(streamedResponse);
-      final error = jsonDecode(response.body);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error['error'] ?? 'Upload failed'),
+          content: Text(response.body),
           backgroundColor: Colors.red,
         ),
       );
     }
   } catch (e) {
     setState(() => _isUploading = false);
+
+    print('UPLOAD ERROR: $e');
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Upload failed: ${e.toString()}'),
+        content: Text('Upload failed: $e'),
         backgroundColor: Colors.red,
       ),
     );
@@ -121,7 +142,6 @@ class _OnboardingPhotosState extends State<OnboardingPhotos> {
     }
 
     try {
-      // Save the first photo as the main profile photo
       final mainPhoto = _photoUrls.first;
 
       final response = await http.put(
@@ -136,13 +156,16 @@ class _OnboardingPhotosState extends State<OnboardingPhotos> {
         }),
       );
 
+      print('PHOTO SAVE STATUS: ${response.statusCode}');
+      print('PHOTO SAVE BODY: ${response.body}');
+      print('PHOTO COUNT: ${_photoUrls.length}');
+      print('MAIN PHOTO: $mainPhoto');
+
       setState(() => _isSaving = false);
 
       if (response.statusCode == 200) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const FeedScreen()),
-        );
+        // ✅ Move to next step (Preferences)
+        Provider.of<OnboardingProvider>(context, listen: false).next();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Failed to save. Please try again.')),
@@ -158,107 +181,85 @@ class _OnboardingPhotosState extends State<OnboardingPhotos> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Your Photos'),
-        backgroundColor: Theme.of(context).primaryColor,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Upload 2–6 photos',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Upload at least 1 photo to continue. ${_photoUrls.length}/6 uploaded',
-              style: TextStyle(color: Colors.grey[600]),
-            ),
-            const SizedBox(height: 24),
-            Expanded(
-              child: GridView.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: _photoUrls.length + 1,
-                itemBuilder: (context, index) {
-                  if (index == _photoUrls.length) {
-                    return GestureDetector(
-                      onTap: _pickImage,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.grey[200],
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.grey[300]!),
-                        ),
-                        child: _isUploading
-                            ? const Center(child: CircularProgressIndicator())
-                            : const Center(
-                                child: Icon(Icons.add, size: 40, color: Colors.grey),
-                              ),
+    return OnboardingScreenWrapper(
+      title: 'Your Photos',
+      onNext: _saveAndContinue,
+      isLoading: _isSaving,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Upload 2–6 photos',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Upload at least 1 photo to continue. ${_photoUrls.length}/6 uploaded',
+            style: TextStyle(color: Colors.grey[600]),
+          ),
+          const SizedBox(height: 24),
+          Expanded(
+            child: GridView.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemCount: _photoUrls.length + 1,
+              itemBuilder: (context, index) {
+                if (index == _photoUrls.length) {
+                  return GestureDetector(
+                    onTap: _pickImage,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey[300]!),
                       ),
-                    );
-                  }
-                  return Stack(
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          image: DecorationImage(
-                            image: NetworkImage(_photoUrls[index]),
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: GestureDetector(
-                          onTap: () => _removePhoto(index),
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: const BoxDecoration(
-                              color: Colors.red,
-                              shape: BoxShape.circle,
+                      child: _isUploading
+                          ? const Center(child: CircularProgressIndicator())
+                          : const Center(
+                              child: Icon(Icons.add, size: 40, color: Colors.grey),
                             ),
-                            child: const Icon(
-                              Icons.close,
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   );
-                },
-              ),
+                }
+                return Stack(
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        image: DecorationImage(
+                          image: NetworkImage(_photoUrls[index]),
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: GestureDetector(
+                        onTap: () => _removePhoto(index),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _isSaving ? null : _saveAndContinue,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).primaryColor,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: _isSaving
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Complete Profile'),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
